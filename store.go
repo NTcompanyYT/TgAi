@@ -1,16 +1,20 @@
 package main
 
 import (
-	"strings"
 	"sync"
 	"time"
 )
 
 const (
 	cleanupEvery = 30 * time.Minute
-	contextTTL   = 1 * time.Hour
+	contextTTL   = 2 * time.Hour
 	rpmWindow    = 1 * time.Minute
 )
+
+type chatKey struct {
+	chatID   int64
+	threadID int
+}
 
 type memEntry struct {
 	userLine string
@@ -24,7 +28,7 @@ type chatMemory struct {
 
 type store struct {
 	memMu    sync.Mutex
-	contexts map[int64]*chatMemory
+	contexts map[chatKey]*chatMemory
 
 	rpmMu   sync.Mutex
 	userRPM map[int64][]time.Time
@@ -36,7 +40,7 @@ type store struct {
 
 func newStore(rpmLimit, maxMessages, maxRunes int) *store {
 	s := &store{
-		contexts:    make(map[int64]*chatMemory),
+		contexts:    make(map[chatKey]*chatMemory),
 		userRPM:     make(map[int64][]time.Time),
 		rpmLimit:    rpmLimit,
 		maxMessages: maxMessages,
@@ -46,7 +50,6 @@ func newStore(rpmLimit, maxMessages, maxRunes int) *store {
 	return s
 }
 
-// checkRPM بررسی میکند کاربر میتواند درخواست بفرستد
 func (s *store) checkRPM(userID int64) bool {
 	now := time.Now()
 
@@ -71,40 +74,37 @@ func (s *store) checkRPM(userID int64) bool {
 	return true
 }
 
-// getContext تاریخچه گفتگو را برمیگرداند
-func (s *store) getContext(chatID int64) string {
+// getMessages returns structured multi-turn user/assistant messages for a chat or forum topic.
+func (s *store) getMessages(chatID int64, threadID int) []chatMessage {
 	s.memMu.Lock()
 	defer s.memMu.Unlock()
 
-	mem, ok := s.contexts[chatID]
+	mem, ok := s.contexts[chatKey{chatID: chatID, threadID: threadID}]
 	if !ok || len(mem.entries) == 0 {
-		return ""
+		return nil
 	}
 
-	var sb strings.Builder
-	sb.WriteString("Previous conversation:\n")
+	msgs := make([]chatMessage, 0, len(mem.entries)*2)
 	for _, e := range mem.entries {
-		sb.WriteString(e.userLine)
-		sb.WriteByte('\n')
-		sb.WriteString("Bot: ")
-		sb.WriteString(e.botResp)
-		sb.WriteByte('\n')
+		msgs = append(msgs,
+			chatMessage{Role: "user", Content: e.userLine},
+			chatMessage{Role: "assistant", Content: e.botResp},
+		)
 	}
-	sb.WriteByte('\n')
-	return sb.String()
+	return msgs
 }
 
-// saveMessage پیام جدید را ذخیره میکند
-func (s *store) saveMessage(chatID int64, userLine, botResp string) {
+func (s *store) saveMessage(chatID int64, threadID int, userLine, botResp string) {
 	s.memMu.Lock()
 	defer s.memMu.Unlock()
 
-	mem := s.contexts[chatID]
+	key := chatKey{chatID: chatID, threadID: threadID}
+	mem := s.contexts[key]
 	if mem == nil {
 		mem = &chatMemory{
 			entries: make([]memEntry, 0, s.maxMessages),
 		}
-		s.contexts[chatID] = mem
+		s.contexts[key] = mem
 	}
 	mem.lastUsed = time.Now()
 
@@ -119,6 +119,12 @@ func (s *store) saveMessage(chatID int64, userLine, botResp string) {
 	}
 }
 
+func (s *store) clearChat(chatID int64, threadID int) {
+	s.memMu.Lock()
+	defer s.memMu.Unlock()
+	delete(s.contexts, chatKey{chatID: chatID, threadID: threadID})
+}
+
 func (s *store) cleanupLoop() {
 	ticker := time.NewTicker(cleanupEvery)
 	defer ticker.Stop()
@@ -131,9 +137,9 @@ func (s *store) cleanup() {
 	now := time.Now()
 
 	s.memMu.Lock()
-	for id, mem := range s.contexts {
+	for key, mem := range s.contexts {
 		if now.Sub(mem.lastUsed) > contextTTL {
-			delete(s.contexts, id)
+			delete(s.contexts, key)
 		}
 	}
 	s.memMu.Unlock()
@@ -156,6 +162,9 @@ func (s *store) cleanup() {
 }
 
 func truncate(s string, n int) string {
+	if n <= 0 {
+		return s
+	}
 	r := []rune(s)
 	if len(r) <= n {
 		return s
