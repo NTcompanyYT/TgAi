@@ -5,49 +5,88 @@
 providers:
   - endpoint: "https://generativelanguage.googleapis.com/v1beta/openai"
     key_env: "GEMINI_KEY"
+    free: true
     models:
       - name: "gemini-helium"
         rpm: 5
         rpd: 20
+        reasoning_effort: "low"
+        deep_reasoning_effort: "high"
       - name: "gemini-4-hydrogen"
         rpm: 5
         rpd: 20
+        reasoning_effort: "low"
+        deep_reasoning_effort: "high"
       - name: "gemini-3.8-flash"
         rpm: 5
         rpd: 20
+        reasoning_effort: "low"
+        deep_reasoning_effort: "high"
       - name: "gemini-3.6-flash"
         rpm: 5
         rpd: 20
+        reasoning_effort: "low"
+        deep_reasoning_effort: "high"
       - name: "gemini-3-flash-preview"
         rpm: 5
         rpd: 20
+        reasoning_effort: "low"
+        deep_reasoning_effort: "high"
       - name: "gemini-3.5-flash-lite"
         rpm: 15
         rpd: 500
+        reasoning_effort: "minimal"
+        deep_reasoning_effort: "medium"
+        fast: true
       - name: "gemma-4-31b-it"
         rpm: 30
         rpd: 14400
       - name: "gemma-4-26b-a4b-it"
         rpm: 30
         rpd: 14400
+        fast: true
       - name: "gemini-3.1-flash-lite"
         rpm: 15
         rpd: 500
+        reasoning_effort: "minimal"
+        deep_reasoning_effort: "medium"
+        fast: true
       - name: "gemini-2.5-flash-lite"
         rpm: 10
         rpd: 20
-    free: true
+        reasoning_effort: "none"
+        deep_reasoning_effort: "medium"
+        fast: true
+
+  # OpenAI example
+  # - endpoint: "https://api.openai.com/v1"
+  #   key_env: "OPENAI_KEY"
+  #   free: false
+  #   models:
+  #     - name: "gpt-4o-mini"
+  #       rpm: 500
+  #       rpd: 10000
+  #       fast: true
+
+  # Groq example (free & ultra fast)
+  # - endpoint: "https://api.groq.com/openai/v1"
+  #   key_env: "GROQ_KEY"
+  #   free: true
+  #   models:
+  #     - name: "llama-3.3-70b-versatile"
+  #       rpm: 30
+  #       rpd: 1000
+  #       fast: true
 
 bot:
-  # Raise to 25-30 ONLY if rpm_limit is global across the whole bot (not per-user)
-  rpm_limit: 25
+  rpm_limit: 10
   worker_count: 20
   queue_size: 500
   max_context_messages: 10
-  max_message_runes: 400
+  max_message_runes: 2000
+  stream_enabled: true
 
 server:
   port: "10000"
   read_timeout: 10
-  # Increased from 10s to avoid cutting off thinking models if server handles sync requests
-  write_timeout: 60
+  write_timeout: 10
